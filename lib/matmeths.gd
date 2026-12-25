@@ -126,6 +126,20 @@ DeclareGlobalFunction("SmallBlockDimensionOfRepresentation");
 
 ############################################################################
 ##
+#F  CheapNiceMonomorphism(<G>)
+##
+DeclareGlobalFunction("CheapNiceMonomorphism");
+
+
+############################################################################
+##
+#F  IsSolubleFFEMatrixGroup(<G>)
+##
+DeclareGlobalFunction("IsSolubleFFEMatrixGroup");
+
+
+############################################################################
+##
 #F  ImprimitivitySystemsForRepresentation(G, rep, F, limit)
 ##  
 ##  G is a group, F a finite field, rep: G -> GL(n, F)

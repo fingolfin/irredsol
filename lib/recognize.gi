@@ -15,7 +15,7 @@
 InstallGlobalFunction(IsAvailableIdIrreducibleSolubleMatrixGroup,
     function(G)
         return IsMatrixGroup(G) and IsFinite(FieldOfMatrixGroup(G))
-            and IsSolvableGroup(G)  and IsIrreducibleMatrixGroup(G)
+            and IsSolubleFFEMatrixGroup(G) and IsIrreducibleMatrixGroup(G)
             and IsAvailableIrreducibleSolubleGroupData(
                 DegreeOfMatrixGroup(G), Size(TraceField(G)));
     end);
@@ -30,7 +30,7 @@ InstallGlobalFunction(IsAvailableIdIrreducibleSolubleMatrixGroup,
 InstallGlobalFunction(IsAvailableIdAbsolutelyIrreducibleSolubleMatrixGroup,
     function(G)
         return IsMatrixGroup(G) and IsFinite(FieldOfMatrixGroup(G))
-            and IsSolvableGroup(G) and IsAbsolutelyIrreducibleMatrixGroup(G)
+            and IsSolubleFFEMatrixGroup(G) and IsAbsolutelyIrreducibleMatrixGroup(G)
             and IsAvailableAbsolutelyIrreducibleSolubleGroupData(
                 DegreeOfMatrixGroup(G), Size(TraceField(G)));
     end);
@@ -877,7 +877,7 @@ InstallGlobalFunction(RecognitionIrreducibleSolubleMatrixGroup,
         
         G := arg[1];
         if not IsMatrixGroup(G) or not IsFinite (FieldOfMatrixGroup(G)) 
-                or not IsSolvableGroup(G) then
+                or not IsSolubleFFEMatrixGroup(G) then
             Error("G must be a soluble matrix group over a finite field");
         fi;
 
@@ -1097,9 +1097,15 @@ InstallMethod(IdIrreducibleSolubleMatrixGroup,
     end);
     
     
-RedispatchOnCondition(IdIrreducibleSolubleMatrixGroup, true,
-    [IsFFEMatrixGroup],
-    [IsIrreducibleMatrixGroup and IsSolvableGroup], 0);
+InstallMethod(IdIrreducibleSolubleMatrixGroup, 
+    "for matrix group over finite field: test if irreducible and soluble", true,
+    [IsFFEMatrixGroup], 0,
+    function(G)
+        if not IsSolubleFFEMatrixGroup(G) or not IsIrreducibleMatrixGroup(G) then
+            TryNextMethod();
+        fi;
+        return IdIrreducibleSolubleMatrixGroup(G);
+    end);
 
 
 ############################################################################

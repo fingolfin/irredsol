@@ -515,6 +515,36 @@ InstallMethod(Characteristic, "for matrix group", true, [IsMatrixGroup], 0,
 
 ############################################################################
 ##
+#F  CheapNiceMonomorphism(<G>)
+##
+##  returns NiceMonomorphism(<G>), but unless it is already known, does not
+##  try to reduce the degree of its image. For large primitive groups, this 
+##  reduction takes much longer than everything else.
+##
+InstallGlobalFunction(CheapNiceMonomorphism, function(G)
+    # do not pass the option `cheap' to anything else, e. g., it makes 
+    # MaximalSubgroupClassReps return incomplete results
+    return NiceMonomorphism(G : cheap);
+end);
+
+
+############################################################################
+##
+#F  IsSolubleFFEMatrixGroup(<G>)
+##
+##  returns IsSolvableGroup(<G>) for a matrix group <G> over a finite field,
+##  using CheapNiceMonomorphism
+##
+InstallGlobalFunction(IsSolubleFFEMatrixGroup, function(G)
+    if not HasIsSolvableGroup(G) then
+        CheapNiceMonomorphism(G);
+    fi;
+    return IsSolvableGroup(G);
+end);
+
+
+############################################################################
+##
 #M  RepresentationIsomorphism(<G>)
 ##
 ##  see IRREDSOL documentation
@@ -525,7 +555,7 @@ InstallMethod(RepresentationIsomorphism, "for mat group handled by nice mono.", 
 
         local nice, H;
         
-        nice := NiceMonomorphism (G);
+        nice := CheapNiceMonomorphism(G);
         H := NiceObject(G);
         
         if IsSolvableGroup(H) then

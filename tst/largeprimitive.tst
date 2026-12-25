@@ -33,5 +33,12 @@ gap> H := IrreducibleSolubleMatrixGroup(8, 3, 1, 6070);; Size(H);
 gap> ConjugatingMatImprimitiveOrFail(G, H, 8, GF(3));
 fail
 
+# the Singer normaliser in GL(2, 256); the assertions in the GAP library, which
+# START_TEST enables, would take a minute
+gap> SetAssertionLevel(0);
+gap> G := randomConjugate(2, 256, 41);;
+gap> RecognitionIrreducibleSolubleMatrixGroup(G, true, false, false).id;
+[ 2, 256, 1, 41 ]
+
 #
 gap> STOP_TEST("largeprimitive");
