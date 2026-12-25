@@ -562,13 +562,13 @@ end);
 ##  or returns fail if no such x.mat exists
 ##
 ##  The function works best if d is small. Irreducibility is only required 
-##  if ConjugatingMatIrreducibleOrFail is used
+##  if d is the degree of H, when ConjugatingMatIrreducibleOrFail is used
 ##
 InstallGlobalFunction(ConjugatingMatImprimitiveOrFail, function(G, H, d, F)
 
 # H must have minimal block dimension d and must be a block monomial group for that block size
 
-    local n, systemsG, W, hom, r, basis, orb, posbasis, act, i, blocks, 
+    local n, systemsG, W, r, basis, orb, posbasis, act, i, blocks, 
         permW, permH, sys, permG, gensG, C, Cinv, mat;
     
     n := DegreeOfMatrixGroup(H);
@@ -580,19 +580,8 @@ InstallGlobalFunction(ConjugatingMatImprimitiveOrFail, function(G, H, d, F)
     fi;
     
     if d = n then
-        if Size(G) < 100000 then
-            return ConjugatingMatIrreducibleOrFail(G, H, F);
-        fi;
-        hom := NiceMonomorphism(GL(n, Size(F)));
-        r := RepresentativeAction(ImagesSource(hom),
-                ImagesSet(hom, G), ImagesSet(hom, H));
-        if r <> fail then
-            Info(InfoIrredsol, 1, " conjugating matrix found");
-            return rec( mat := PreImagesRepresentativeNC(hom, r));
-        else
-            Info(InfoIrredsol, 1, "groups are not conjugate");
-            return fail;
-        fi;
+        # searching the permutation image of GL(n, F) instead can take hours
+        return ConjugatingMatIrreducibleOrFail(G, H, F);
     else
         W := WreathProductOfMatrixGroup(GL(d, Size(F)), SymmetricGroup(n/d));
         basis := IdentityMat(n, F);
