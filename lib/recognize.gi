@@ -167,10 +167,12 @@ end);
 
 ############################################################################
 ##
-#F  ConjugatingMatIrreducibleRepOrFail(repG, repH, q, linonly, maxcost, limit_CMIROF)
+#F  ConjugatingMatsIrreducibleRep(repG, repH, q, maxcost, limit_CMIROF, all)
 ##
-##  computes a record x such that G^x.iso = H and (G^homG)^x.mat = H^homH.
-##  If no such matrix exists, the function returns fail.
+##  computes a list of records x such that G^x.iso = H and
+##  (G^homG)^x.mat = H^homH. If all is true, the list contains one record for
+##  each such isomorphism x.iso modulo inner automorphisms of H. Otherwise it
+##  contains at most one record.
 ##
 ##  maxcost and limit_CMIROF specify when the function will abort the search, returning
 ##  the string "too expensive".
@@ -178,14 +180,14 @@ end);
 ##  This works like the GAP function Morphium but only looks for linear
 ##  isomorphisms.
 ##
-InstallGlobalFunction(ConjugatingMatIrreducibleRepOrFail,
-    function(repG, repH, q, maxcost, limit_CMIROF)
+InstallGlobalFunction(ConjugatingMatsIrreducibleRep,
+    function(repG, repH, q, maxcost, limit_CMIROF, all)
 
     local EncodedPrimeDecomposition, G, H, ccl, cl, hsize, hstep, ids, id, primes,
         fac, gens, genspos, imglist, g, i, j, k, len,
         cost, weight, mingens, mincost, mingenspos, totalcost, pos, d, ind, imgs, hom, count,
         sizes, D, proj, homG, homH, group, cent, C, centsize, imgreps, matrep, orb, S, occ, cpH,
-        moduleG, moduleH, dirr, mat;
+        moduleG, moduleH, dirr, mat, result;
     
     EncodedPrimeDecomposition := function(n, primes)
 
@@ -213,10 +215,10 @@ InstallGlobalFunction(ConjugatingMatIrreducibleRepOrFail,
     # the search below needs at least one generator
     if Size(G) = 1 then
         if Size(H) <> 1 then
-            return fail;
+            return [];
         fi;
-        return rec(iso := GroupHomomorphismByImagesNC(G, H, [], []),
-            mat := One(Range(repG.rep)));
+        return [rec(iso := GroupHomomorphismByImagesNC(G, H, [], []),
+            mat := One(Range(repG.rep)))];
     fi;
 
     primes := Collected(FactorsInt(Size(G)));
@@ -400,7 +402,7 @@ InstallGlobalFunction(ConjugatingMatIrreducibleRepOrFail,
         od;
         if IsEmpty(imglist[i]) then
             Info(InfoMorph, 1, "ConjugatingMat: no suitable image ccl found, reps cannot be conjugate");
-            return fail;
+            return [];
         fi;
     od;
 
@@ -436,6 +438,7 @@ InstallGlobalFunction(ConjugatingMatIrreducibleRepOrFail,
     od;
 
     # do a backtrack search through the possible images
+    result := [];
     d := 1;
     ind := [0];
     imgs := [];
@@ -504,7 +507,10 @@ InstallGlobalFunction(ConjugatingMatIrreducibleRepOrFail,
                     fi;
                     Info(InfoMorph, 1, "ConjugatingMat: found after ", count, " attempts");
                     Info(InfoMorph, 2, "ConjugatingMat: found indices ", ind);
-                    return rec(iso :=hom, mat := mat);
+                    Add(result, rec(iso :=hom, mat := mat));
+                    if not all then
+                        return result;
+                    fi;
                 fi;
             else
                 Info(InfoMorph, 3, "step: ", ind{[1..d]}, " linearity fails");
@@ -514,11 +520,33 @@ InstallGlobalFunction(ConjugatingMatIrreducibleRepOrFail,
             d := d - 1;
         od;
     until d = 0;
-    Info(InfoMorph, 1, "ConjugatingMat: reps cannot be conjugate,  ", count, " attempts");
+    Info(InfoMorph, 1, "ConjugatingMat: search completed, ", Length(result),
+        " isomorphisms found, ", count, " attempts");
         
-    return fail;
+    return result;
 end);
 
+
+############################################################################
+##
+#F  ConjugatingMatIrreducibleRepOrFail(repG, repH, q, maxcost, limit_CMIROF)
+##
+##  returns the first record found by ConjugatingMatsIrreducibleRep, or fail
+##  if there is none, or the string "too expensive"
+##
+InstallGlobalFunction(ConjugatingMatIrreducibleRepOrFail,
+    function(repG, repH, q, maxcost, limit_CMIROF)
+
+    local result;
+
+    result := ConjugatingMatsIrreducibleRep(repG, repH, q, maxcost, limit_CMIROF, false);
+    if result = "too expensive" then
+        return result;
+    elif IsEmpty(result) then
+        return fail;
+    fi;
+    return result[1];
+end);
 
 
 ############################################################################
@@ -553,23 +581,84 @@ end);
 
 ############################################################################
 ##
+#F  BlockMonomialForm(G, bases, F)
+##
+##  Let G be a matrix group over F which permutes the subspaces with canonical
+##  bases <bases> transitively, where F^n is the direct sum of these subspaces.
+##  The function returns a record with entries
+##  mat:   a matrix whose rows form bases of the subspaces, each of which is the
+##         image of bases[1] under an element of G
+##  gens:  the conjugates mat * g * mat^-1 of the generators g of G
+##  block: the group A induced on the first subspace by its stabiliser in G
+##
+##  By the choice of mat, the nonzero blocks of all elements of G^(mat^-1) are in
+##  A, and those of the generators are Schreier generators of A.
+##
+InstallGlobalFunction(BlockMonomialForm, function(G, bases, F)
+
+    local d, spaces, images, i, g, img, mat, inv, gens, ranges, blocks, r, s, block, A;
+
+    d := Length(bases[1]);
+    spaces := [bases[1]];
+    images := [bases[1]];
+    i := 1;
+    while i <= Length(spaces) do
+        for g in GeneratorsOfGroup(G) do
+            img := OnSubspacesByCanonicalBasis(spaces[i], g);
+            if not img in spaces then
+                Add(spaces, img);
+                Add(images, images[i] * g);
+            fi;
+        od;
+        i := i + 1;
+    od;
+
+    mat := ImmutableMatrix(F, Concatenation(images));
+    inv := mat^-1;
+    gens := List(GeneratorsOfGroup(G), g -> mat * g * inv);
+
+    ranges := List([1..Length(spaces)], i -> [(i-1)*d+1..i*d]);
+    blocks := [];
+    for g in gens do
+        for r in ranges do
+            for s in ranges do
+                block := g{r}{s};
+                if not IsZero(block) then
+                    AddSet(blocks, ImmutableMatrix(F, block));
+                fi;
+            od;
+        od;
+    od;
+    A := Group(blocks);
+    SetFieldOfMatrixGroup(A, F);
+
+    return rec(mat := mat, gens := gens, block := A);
+end);
+
+
+############################################################################
+##
 #F  ConjugatingMatImprimitiveOrFail(G, H, d, F)
 ##
-##  G and H must be irreducible matrix groups over the finite field F
-##  H must be block monomial with block dimension d
+##  G and H must be irreducible soluble matrix groups over the finite field F
+##  H must be block monomial with minimal block dimension d
 ##
-##  computes record x with a single component x.mat such that G^x.mat = H 
+##  computes record x with a component x.mat such that G^x.mat = H
 ##  or returns fail if no such x.mat exists
 ##
-##  The function works best if d is small. Irreducibility is only required 
-##  if d is the degree of H, when ConjugatingMatIrreducibleOrFail is used
+##  Suppose that d is less than the degree of H, and let A be the group induced
+##  by H on its first block. After a change of basis, H is contained in the
+##  wreath product W of A with a symmetric group, and so is G if the group which
+##  G induces on a block is conjugate to A. If x conjugates G into H, mapping
+##  blocks to blocks, then x is in W * diag(y, ..., y), where y normalises A.
+##  Therefore it suffices to search the group generated by W and one such
+##  diagonal matrix for each automorphism of A induced by some y, modulo inner
+##  automorphisms.
 ##
 InstallGlobalFunction(ConjugatingMatImprimitiveOrFail, function(G, H, d, F)
 
-# H must have minimal block dimension d and must be a block monomial group for that block size
-
-    local n, systemsG, W, r, basis, orb, posbasis, act, i, blocks, 
-        permW, permH, sys, permG, gensG, C, Cinv, mat;
+    local n, r, systemsG, blocks, act, formG, formH, repG, repH, diagonal, sys, 
+        conj, y, gens, orb, points, permW, permG, permH, x, basis, i;
     
     n := DegreeOfMatrixGroup(H);
     systemsG := ImprimitivitySystems(G);
@@ -582,45 +671,76 @@ InstallGlobalFunction(ConjugatingMatImprimitiveOrFail, function(G, H, d, F)
     if d = n then
         # searching the permutation image of GL(n, F) instead can take hours
         return ConjugatingMatIrreducibleOrFail(G, H, F);
-    else
-        W := WreathProductOfMatrixGroup(GL(d, Size(F)), SymmetricGroup(n/d));
-        basis := IdentityMat(n, F);
-        orb := Orbit(W, basis[1], OnRight);
-        posbasis := List(basis, b -> Position(orb, b));
-        Assert(1, not fail in posbasis);
-        permW := Group(List(GeneratorsOfGroup(W), g -> Permutation(g, orb, OnRight)));
-            
-        blocks := [];
-        for i in [0,d..n-d] do
-            Add(blocks, basis{[i+1..i+d]});
-        od;
-        act := TransitiveIdentification(Action(H, blocks, OnSubspacesByCanonicalBasis));
-            
-        permH := Group(List(GeneratorsOfGroup(H), g -> Permutation(g, orb, OnRight)));
-        Assert(1, IsSubgroup(permW, permH));
-    
-        for sys in systemsG do
-            if Length(sys.bases[1]) = d 
-                    and TransitiveIdentification(
-                        Action(G, sys.bases, OnSubspacesByCanonicalBasis)) = act then
-                C := Concatenation(sys.bases);
-                Cinv := C^-1;
-                gensG := List(GeneratorsOfGroup(G), B -> C*B*Cinv);
-                permG := Group(List(gensG, g->Permutation(g, orb, OnRight)));
-                Assert(1, IsSubgroup(permW, permG));
-                r := RepresentativeAction(permW, permG, permH);
-                if r <> fail then
-                    # compute the corresponding matrix
-                    mat := List(posbasis, k -> orb[k^r]);
-                    r := Cinv * mat;
-                    Info(InfoIrredsol, 1, " conjugating matrix found");
-                    return rec(mat := r);
-                fi;
-            fi;
-        od;
-        Info(InfoIrredsol, 1, "groups are not conjugate");
-        return fail;
     fi;
+
+    r := n/d;
+    diagonal := y -> ImmutableMatrix(F, KroneckerProduct(IdentityMat(r, F), y));
+
+    blocks := List([0,d..n-d], i -> IdentityMat(n, F){[i+1..i+d]});
+    act := TransitiveIdentification(Action(H, blocks, OnSubspacesByCanonicalBasis));
+    formH := BlockMonomialForm(H, blocks, F);
+    if d > 1 then
+        repH := rec(rep := RepresentationIsomorphism(formH.block));
+        repH.group := Source(repH.rep);
+    fi;
+
+    for sys in systemsG do
+        if Length(sys.bases[1]) <> d
+                or TransitiveIdentification(
+                    Action(G, sys.bases, OnSubspacesByCanonicalBasis)) <> act then
+            continue;
+        fi;
+        formG := BlockMonomialForm(G, sys.bases, F);
+        if Size(formG.block) <> Size(formH.block) then
+            continue;
+        fi;
+
+        # find all conjugating matrices for the groups induced on the blocks
+        if d = 1 then
+            conj := [One(formH.block)];
+        else
+            repG := rec(rep := RepresentationIsomorphism(formG.block));
+            repG.group := Source(repG.rep);
+            conj := List(ConjugatingMatsIrreducibleRep(
+                repG, repH, Size(F), infinity, infinity, true), x -> x.mat);
+            if IsEmpty(conj) then
+                continue;
+            fi;
+        fi;
+
+        # construct the group to be searched; as the group induced on a block is
+        # irreducible, it acts faithfully on the orbit of any nonzero vector
+        y := diagonal(conj[1]);
+        gens := Concatenation(
+            GeneratorsOfGroup(WreathProductOfMatrixGroup(formH.block, SymmetricGroup(r))),
+            List(conj{[2..Length(conj)]}, z -> y^-1 * diagonal(z)));
+        orb := Set(Orbit(Group(gens), IdentityMat(n, F)[1], OnRight));
+        permW := Group(List(gens, g -> Permutation(g, orb, OnRight)));
+        permG := Group(List(formG.gens, g -> Permutation(g^y, orb, OnRight)));
+        permH := Group(List(formH.gens, g -> Permutation(g, orb, OnRight)));
+        Assert(1, IsSubgroup(permW, permG));
+        Assert(1, IsSubgroup(permW, permH));
+
+        x := RepresentativeAction(permW, permG, permH);
+        if x <> fail then
+            # compute the corresponding matrix from the images of a basis
+            points := [];
+            basis := [];
+            i := 1;
+            while Length(basis) < n do
+                if RankMat(Concatenation(basis, [orb[i]])) > Length(basis) then
+                    Add(basis, orb[i]);
+                    Add(points, i);
+                fi;
+                i := i + 1;
+            od;
+            x := basis^-1 * orb{List(points, i -> i^x)};
+            Info(InfoIrredsol, 1, "conjugating matrix found");
+            return rec(mat := formG.mat^-1 * y * x * formH.mat);
+        fi;
+    od;
+    Info(InfoIrredsol, 1, "groups are not conjugate");
+    return fail;
 end);
 
 

@@ -44,7 +44,14 @@ DECLARE_IRREDSOL_SYNONYMS_ATTR("FingerprintMatrixGroup");
 
 ############################################################################
 ##
-#F  ConjugatingMatIrreducibleRepOrFail(repG, repH, q, linonly, maxcost, limit)
+#F  ConjugatingMatsIrreducibleRep(repG, repH, q, maxcost, limit, all)
+##
+DeclareGlobalFunction("ConjugatingMatsIrreducibleRep");
+
+
+############################################################################
+##
+#F  ConjugatingMatIrreducibleRepOrFail(repG, repH, q, maxcost, limit)
 ##
 DeclareGlobalFunction("ConjugatingMatIrreducibleRepOrFail");
 
@@ -58,15 +65,23 @@ DeclareGlobalFunction("ConjugatingMatIrreducibleOrFail");
 
 ############################################################################
 ##
+#F  BlockMonomialForm(G, bases, F)
+##
+##  rewrites G as a group of block monomial matrices with respect to the
+##  system of imprimitivity <bases>
+##
+DeclareGlobalFunction("BlockMonomialForm");
+
+
+############################################################################
+##
 #F  ConjugatingMatImprimitiveOrFail(G, H, d, F)
 ##
-##  G and H must be irreducible matrix groups over the finite field F
-##  H must be block monomial with block dimension d
+##  G and H must be irreducible soluble matrix groups over the finite field F
+##  H must be block monomial with minimal block dimension d
 ##
-##  computes a matrix x such that G^x = H or returns fail if no such x exists
-##
-##  The function works best if d is small. Irreducibility is only required 
-##  if d is the degree of H, when ConjugatingMatIrreducibleOrFail is used
+##  computes a record x with a component x.mat such that G^x.mat = H
+##  or returns fail if no such x.mat exists
 ##
 DeclareGlobalFunction("ConjugatingMatImprimitiveOrFail");
 
