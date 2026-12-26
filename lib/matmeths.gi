@@ -515,6 +515,20 @@ InstallMethod(Characteristic, "for matrix group", true, [IsMatrixGroup], 0,
 
 ############################################################################
 ##
+#F  StoreInversesOfGenerators(<P>)
+##
+##  makes the generators of the permutation group <P> store their inverses.
+##  Otherwise, if a generator moves more than PERM_INVERSE_THRESHOLD points,
+##  the computation of a pcgs of <P> runs through its cycles to find preimages
+##  of points, which takes quadratic time.
+##
+InstallGlobalFunction(StoreInversesOfGenerators, function(P)
+    Perform(GeneratorsOfGroup(P), Inverse);
+end);
+
+
+############################################################################
+##
 #F  CheapNiceMonomorphism(<G>)
 ##
 ##  returns NiceMonomorphism(<G>), but unless it is already known, does not
@@ -522,9 +536,14 @@ InstallMethod(Characteristic, "for matrix group", true, [IsMatrixGroup], 0,
 ##  reduction takes much longer than everything else.
 ##
 InstallGlobalFunction(CheapNiceMonomorphism, function(G)
+
+    local nice;
+
     # do not pass the option `cheap' to anything else, e. g., it makes 
     # MaximalSubgroupClassReps return incomplete results
-    return NiceMonomorphism(G : cheap);
+    nice := NiceMonomorphism(G : cheap);
+    StoreInversesOfGenerators(NiceObject(G));
+    return nice;
 end);
 
 

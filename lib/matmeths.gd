@@ -126,6 +126,13 @@ DeclareGlobalFunction("SmallBlockDimensionOfRepresentation");
 
 ############################################################################
 ##
+#F  StoreInversesOfGenerators(<P>)
+##
+DeclareGlobalFunction("StoreInversesOfGenerators");
+
+
+############################################################################
+##
 #F  CheapNiceMonomorphism(<G>)
 ##
 DeclareGlobalFunction("CheapNiceMonomorphism");
