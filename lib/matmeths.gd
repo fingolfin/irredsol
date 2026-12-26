@@ -147,6 +147,27 @@ DeclareGlobalFunction("IsSolubleFFEMatrixGroup");
 
 ############################################################################
 ##
+#F  IsActionOnLinesPreferable(<G>)
+##
+DeclareGlobalFunction("IsActionOnLinesPreferable");
+
+
+############################################################################
+##
+#F  AbsolutelyIrreducibleConstituent(<G>)
+##
+DeclareGlobalFunction("AbsolutelyIrreducibleConstituent");
+
+
+############################################################################
+##
+#F  RepresentationIsomorphismByLines(<G>)
+##
+DeclareGlobalFunction("RepresentationIsomorphismByLines");
+
+
+############################################################################
+##
 #F  ImprimitivitySystemsForRepresentation(G, rep, F, limit)
 ##  
 ##  G is a group, F a finite field, rep: G -> GL(n, F)

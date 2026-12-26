@@ -552,14 +552,295 @@ end);
 #F  IsSolubleFFEMatrixGroup(<G>)
 ##
 ##  returns IsSolvableGroup(<G>) for a matrix group <G> over a finite field,
-##  using CheapNiceMonomorphism
+##  using RepresentationIsomorphismByLines or CheapNiceMonomorphism
 ##
 InstallGlobalFunction(IsSolubleFFEMatrixGroup, function(G)
+
+    local rep;
+
     if not HasIsSolvableGroup(G) then
-        CheapNiceMonomorphism(G);
+        if IsActionOnLinesPreferable(G) then
+            rep := RepresentationIsomorphismByLines(G);
+            if rep <> fail then
+                SetRepresentationIsomorphism(G, rep);
+            fi;
+        else
+            CheapNiceMonomorphism(G);
+        fi;
     fi;
     return IsSolvableGroup(G);
 end);
+
+
+############################################################################
+##
+#F  IsActionOnLinesPreferable(<G>)
+##
+##  returns true if RepresentationIsomorphismByLines is applicable to the
+##  matrix group <G> over a finite field, and likely to be faster than using
+##  CheapNiceMonomorphism
+##
+InstallGlobalFunction(IsActionOnLinesPreferable, function(G)
+
+    local nrvectors, limit, v, orbit, dict, w, g;
+
+    if HasIsomorphismPcGroup(G)
+            or HasNiceMonomorphism(G) and HasPcgs(NiceObject(G)) then
+        return false;
+    fi;
+
+    # for small groups, the tests below take longer than they save
+    nrvectors := Size(FieldOfMatrixGroup(G))^DegreeOfMatrixGroup(G);
+    if nrvectors <= 10000 or not IsIrreducibleMatrixGroup(G) then
+        return false;
+    fi;
+
+    # the nice monomorphism of an irreducible group is the action on the orbit
+    # of the vector v below; test if there are fewer lines over the splitting
+    # field than vectors in that orbit
+    limit := (nrvectors - 1) / (Size(SplittingField(G)) - 1);
+    v := Concatenation(BasisVectorsForMatrixAction(G), One(G))[1];
+    v := ImmutableVector(FieldOfMatrixGroup(G), v);
+    orbit := [v];
+    dict := NewDictionary(v, false, FieldOfMatrixGroup(G)^Length(v));
+    AddDictionary(dict, v);
+    for v in orbit do
+        for g in GeneratorsOfGroup(G) do
+            w := v * g;
+            if not KnowsDictionary(dict, w) then
+                if Length(orbit) >= limit then
+                    return true;
+                fi;
+                Add(orbit, w);
+                AddDictionary(dict, w);
+            fi;
+        od;
+    od;
+    return false;
+end);
+
+
+############################################################################
+##
+#F  AbsolutelyIrreducibleConstituent(<G>)
+##
+##  Let G be an irreducible matrix group over a finite field, V its natural
+##  module, and E the splitting field of G. The function returns a record with
+##  the following components:
+##  basis: a basis, in echelon form, of an absolutely irreducible submodule W
+##         of V tensor E
+##  map:   a function which maps an element of G to its matrix on W. It is
+##         injective because V tensor E is a sum of Galois conjugates of W
+##
+InstallGlobalFunction(AbsolutelyIrreducibleConstituent, function(G)
+
+    local n, E, gens, module, basis, map, ActionOnSubmodule;
+
+    ActionOnSubmodule := function(basis)
+        local heads;
+
+        # the coefficients of a vector are its entries at the heads of basis
+        heads := List(basis, PositionNonZero);
+        return g -> ImmutableMatrix(E,
+            (basis * ImmutableMatrix(E, g)){[1..Length(basis)]}{heads});
+    end;
+
+    n := DegreeOfMatrixGroup(G);
+    E := SplittingField(G);
+    gens := GeneratorsOfGroup(G);
+    basis := ImmutableMatrix(E, IdentityMat(n, E));
+    map := ActionOnSubmodule(basis);
+
+    if E <> FieldOfMatrixGroup(G) then
+        module := GModuleByMats(List(gens, map), n, E);
+        repeat
+            basis := ImmutableMatrix(E,
+                TriangulizedMat(MTX.ProperSubmoduleBasis(module) * basis));
+            map := ActionOnSubmodule(basis);
+            module := GModuleByMats(List(gens, map), Length(basis), E);
+        until MTX.IsIrreducible(module);
+    fi;
+
+    return rec(basis := basis, map := map);
+end);
+
+
+############################################################################
+##
+#F  RepresentationIsomorphismByLines(<G>)
+##
+##  <G> must be an irreducible matrix group over a finite field. If <G> is
+##  soluble, the function returns an isomorphism from a pc group onto <G>.
+##  Otherwise it returns fail. In both cases it sets IsSolvableGroup(<G>).
+##
+##  Let W be an absolutely irreducible constituent of G over the splitting
+##  field E, and Z the group of all elements of G which act on W as scalars.
+##  Then G/Z acts faithfully on the lines of W, and Z is cyclic. There are
+##  fewer lines than vectors by a factor of |E| - 1, so it is much faster to
+##  compute a pcgs of G/Z than one of G. Evaluating the relations of G/Z on
+##  preimages in G of this pcgs yields generators of Z and a presentation of G.
+##  This only requires matrix multiplications.
+##
+InstallGlobalFunction(RepresentationIsomorphismByLines, function(G)
+
+    local W, lines, pcgs, pcgsQ, orders, k, gens, genexps, lifts, relations,
+        root, z, exponent, index, primes, mats, coll, words, H, pcgsH, rep, inv,
+        ExponentsModZ, Lift, ScalarLog, Exponents, Word, r, x, bezout, p, i, j;
+
+    W := AbsolutelyIrreducibleConstituent(G);
+    lines := ProjectiveActionHomomorphismMatrixGroup(
+        Group(List(GeneratorsOfGroup(G), W.map)));
+    StoreInversesOfGenerators(ImagesSource(lines));
+    SetIsSolvableGroup(G, IsSolvableGroup(ImagesSource(lines)));
+    if not IsSolvableGroup(G) then
+        return fail;
+    fi;
+
+    # find elements of G which map to a pcgs of G/Z
+
+    pcgs := Pcgs(ImagesSource(lines));
+    pcgsQ := FamilyPcgs(PcGroupWithPcgs(pcgs));
+    orders := RelativeOrders(pcgs);
+    k := Length(pcgs);
+
+    ExponentsModZ := g -> ExponentsOfPcElement(pcgs, ImageElm(lines, W.map(g)));
+
+    gens := GeneratorsOfGroup(G);
+    genexps := List(gens, ExponentsModZ);
+    if k = 0 then
+        lifts := [];
+    else
+        lifts := CanonicalPcgsByGeneratorsWithImages(pcgsQ,
+            List(genexps, exps -> PcElementByExponentsNC(pcgsQ, exps)), gens)[2];
+    fi;
+
+    Lift := exps -> Product([1..k], i -> lifts[i]^exps[i], One(G));
+
+    # evaluate the relations of G/Z: each entry [i, j, exps, x] stands for the
+    # relation lifts[j]^lifts[i] = Lift(exps) * x if i < j, and for
+    # lifts[i]^orders[i] = Lift(exps) * x if i = j, where x is in Z
+
+    relations := [];
+    for i in [1..k] do
+        r := ExponentsOfRelativePower(pcgsQ, i);
+        Add(relations, [i, i, r, LeftQuotient(Lift(r), lifts[i]^orders[i])]);
+        for j in [i+1..k] do
+            r := ExponentsOfConjugate(pcgsQ, j, i);
+            Add(relations, [i, j, r, LeftQuotient(Lift(r), lifts[j]^lifts[i])]);
+        od;
+    od;
+
+    # Z is generated by the elements x above, and by those needed to express
+    # gens. Find a generator z of Z; it acts on W as root^index
+
+    root := PrimitiveRoot(SplittingField(G));
+
+    ScalarLog := function(x)
+        local v;
+        v := W.basis[1];
+        return LogFFE((v * x)[PositionNonZero(v)], root);
+    end;
+
+    z := One(G);
+    exponent := Size(SplittingField(G)) - 1;
+    index := exponent;
+    for x in Concatenation(List(relations, r -> r[4]),
+            List([1..Length(gens)], i -> LeftQuotient(Lift(genexps[i]), gens[i]))) do
+        bezout := Gcdex(index, ScalarLog(x));
+        if bezout.gcd <> index then
+            z := z^bezout.coeff1 * x^bezout.coeff2;
+            index := bezout.gcd;
+        fi;
+    od;
+
+    # append a pcgs of Z
+
+    mats := ShallowCopy(lifts);
+    primes := [];
+    if index < exponent then
+        primes := Factors(exponent / index);
+        for p in primes do
+            Add(mats, z);
+            z := z^p;
+        od;
+    fi;
+
+    # exponents of Lift(exps) * x with respect to mats, where x is in Z
+    Exponents := function(exps, x)
+        local log, p;
+        exps := ShallowCopy(exps);
+        log := ScalarLog(x) / index;
+        for p in primes do
+            Add(exps, log mod p);
+            log := QuoInt(log, p);
+        od;
+        return exps;
+    end;
+
+    # construct a pc group isomorphic with G
+
+    coll := SingleCollector(
+        FreeGroup(IsSyllableWordsFamily, Length(mats), "f"),
+        Concatenation(orders, primes));
+    words := GeneratorsOfRws(coll);
+
+    Word := exps -> Product([1..Length(exps)], i -> words[i]^exps[i], One(words[1]));
+
+    for r in relations do
+        if r[1] = r[2] then
+            SetPower(coll, r[1], Word(Exponents(r[3], r[4])));
+        else
+            SetConjugate(coll, r[2], r[1], Word(Exponents(r[3], r[4])));
+        fi;
+    od;
+    for i in [k+1..Length(mats)-1] do
+        SetPower(coll, i, words[i+1]);
+    od;
+    H := GroupByRwsNC(coll);
+    pcgsH := FamilyPcgs(H);
+
+    rep := GroupHomomorphismByImagesNC(H, G, pcgsH, mats);
+    inv := GroupHomomorphismByFunction(G, H,
+        function(g)
+            local exps;
+            exps := ExponentsModZ(g);
+            return PcElementByExponentsNC(pcgsH,
+                Exponents(exps, LeftQuotient(Lift(exps), g)));
+        end,
+        x -> ImageElm(rep, x));
+    SetIsBijective(rep, true);
+    SetIsBijective(inv, true);
+    SetInverseGeneralMapping(rep, inv);
+    SetIsomorphismPcGroup(G, inv);
+    SetSize(G, Size(H));
+    return rep;
+end);
+
+
+############################################################################
+##
+#M  RepresentationIsomorphism(<G>)
+##
+##  see IRREDSOL documentation
+##  
+InstallMethod(RepresentationIsomorphism, "for irreducible group: action on lines",
+    true, [IsFFEMatrixGroup],
+    RankFilter(IsHandledByNiceMonomorphism) + 1, # rank higher than the nice mono. method
+    function(G)
+
+        local rep;
+
+        if HasIsSolvableGroup(G) and not IsSolvableGroup(G)
+                or not IsActionOnLinesPreferable(G) then
+            TryNextMethod();
+        fi;
+
+        rep := RepresentationIsomorphismByLines(G);
+        if rep = fail then
+            TryNextMethod();
+        fi;
+        return rep;
+    end);
 
 
 ############################################################################
